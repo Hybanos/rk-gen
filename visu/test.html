@@ -8,23 +8,46 @@
   <script src="https://cdn.jsdelivr.net/npm/graphology-library/dist/graphology-library.min.js"></script>
 </head>
 <body style="background: lightgrey">
-  <div id="container" style="width: 800px; height: 600px; background: white"></div>
+  <div id="container" style="width: 1500px; height: 1000px; background: white"></div>
 <script src="out.js"></script>
   <script>
-    const graph = new graphology.Graph();
+    const {
+      extremityArrow,
+      extremityBar,
+      extremityCircle,
+      extremityDiamond,
+      extremitySquare,
+      layerFill,
+      layerPlain,
+      pathCurved,
+      pathLine,
+      pathCurvedS,
+    } = Sigma.rendering;
+
+    const graph = new graphology.DirectedGraph();
+
+    const clusters = new Map([
+      ["ADD", "#EE7777"],
+      ["MUL", "#77EE77"],
+      ["LEAF", "#7777EE"],
+    ]);
 
     for (const node of dataset.nodes) {
       graph.addNode(node[0], {
         label: node[1],
-        size: 2,
+        size: 1,
         x: Math.random() * 100,
-        y: Math.random() * 100
+        y: Math.random() * 100,
+        color: clusters.get(node[2])
       });
     }
 
     for (const [source, target] of dataset.edges) {
       if (graph.hasNode(source) && graph.hasNode(target) && !graph.hasEdge(source, target)) {
-        graph.addEdge(source, target);
+        graph.addEdge(source, target, {
+          size: 20,
+          color: "#EEEEEE"
+        });
       }
     }
 
@@ -33,28 +56,96 @@
       graph,
       {
         iterations: 100,
-        settings: positions
+        settings: positions,
       }
     );
 
     // Render
     const renderer = new Sigma(graph, document.getElementById("container"), {
-      settings: {
-        autoRescale: "once", 
-        enableNodeDrag: true,
+      customNodeState: {
+        is_active: true,
       },
+      customEdgeState: {
+        is_active: true,
+      },
+      customGraphState: {
+        is_active: true,
+      },
+      primitives: {
+        depthLayers: ["edges", "nodes", "topEdges", "topNodes", "activeNodes"],
+        edges: {
+          extremities: [extremityArrow()],
+        },
+      },
+      // settings: {
+      //   autoRescale: "once", 
+      //   enableNodeDrag: true,
+      // },
       styles: {
         nodes: [
           {
+            labelSize: 14,
+            opacity: 0.3,
+            labelVisibility: "hidden",
+            color: {attribute: "color"},
             label: {attribute: "label"},
-            labelPosition: "over",
+            // labelPosition: "over",
           },
           {
             x: {attribute: "x"},
             y: {attribute: "y"},
-          }
+          },
+          {
+            whenState: "isActive",
+            // then: { color: "#AAAAAA" }
+            then: { opacity: 1 }
+          },      
+          {
+            whenState: "isActive",
+            then: { labelVisibility: "visible" } 
+          },      
+        ],
+        edges: [
+          {
+            color: {attribute: "color"},
+            size: 2,
+            head: "arrow",
+          },
+          {
+            whenState: "isActive",
+            then: { color: "#AAAAAA" }
+          },      
         ]
       }
+    });
+
+    renderer.on("enterNode", ({ node }) => {
+      let visited = new Set();
+      let to_visit = new Array(node);
+
+      while (to_visit.length) {
+        n = to_visit.pop();
+        visited.add(n);
+        graph.outNeighbors(n).forEach(n => { 
+          if (!visited.has(n)) to_visit.push(n); 
+        });
+      };
+
+      visited.forEach(n => {
+        renderer.setNodeState(n, { isActive: true });
+        graph.forEachOutEdge(n, e => { renderer.setEdgeState(e, { isActive: true }); });
+      });
+      renderer.refresh({ skipIndexation: true });
+    });
+
+    renderer.on("leaveNode", ({ node }) => {
+      graph.nodes().forEach(n => { 
+        renderer.setNodeState(n, { isActive: false }); 
+      });
+      graph.edges().forEach(e => {
+        renderer.setEdgeState(e, { isActive: false });
+      });
+      renderer.refresh({ skipIndexation: true });
     });
   </script>
 

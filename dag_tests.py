@@ -512,11 +512,13 @@ class DAG:
 
         for h, node in self.hash_to_node.items():
             if isinstance(node, Binary):
-                nodes.append([h, "*" if node.OP == OP.MUL else "+"])
+                # nodes.append([h, "*" if node.OP == OP.MUL else "+"])
+                nodes.append([h, str(node), node.OP])
                 edges.append([h, hash(node.lhs)])
                 edges.append([h, hash(node.rhs)])
+
             else:
-                nodes.append([h, str(node)])
+                nodes.append([h, str(node), "LEAF"])
 
         _json = {
             "nodes": nodes,
@@ -534,8 +536,8 @@ if __name__ == "__main__":
     p = 3
     s = 3
 
-    # p = 4
-    # s = 4
+    p = 4
+    s = 4
 
     # p = 5
     # s = 6
