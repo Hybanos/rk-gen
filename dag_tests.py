@@ -9,6 +9,8 @@ import sys
 import random
 import graphviz
 import json
+import os
+import re
 
 import pretty
 from treegen import Node, gen
@@ -506,7 +508,7 @@ class DAG:
         # dot.render()
         dot.save()
 
-    def to_js(self):
+    def to_js(self, path):
         nodes = []
         edges = []
 
@@ -522,31 +524,49 @@ class DAG:
 
         _json = {
             "nodes": nodes,
-            "edges": edges
+            "edges": edges,
+            "roots": [[name, hash(node)] for name, node in self.roots.items()],
         }
 
-        with open("visu/out.js", "w") as f:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
             f.write("dataset = JSON.parse('")
             f.write(json.dumps(_json))
             f.write("')")
 
+        return _json
+
+DAGS_DIR = os.path.join("visu", "dags")
+
+def dag_file(p, s, kind):
+    return os.path.join(DAGS_DIR, f"dag_p{p}_s{s}_{kind}.js")
+
+def write_manifest():
+    os.makedirs(DAGS_DIR, exist_ok=True)
+    entries = []
+    for fname in sorted(os.listdir(DAGS_DIR)):
+        if fname == "manifest.js" or not fname.endswith(".js"):
+            continue
+        with open(os.path.join(DAGS_DIR, fname)) as f:
+            content = f.read()
+        data = json.loads(re.search(r"JSON\.parse\('(.*)'\)", content, re.S).group(1))
+        entries.append({
+            "id": fname[:-len(".js")],
+            "file": f"dags/{fname}",
+            "nodes": len(data["nodes"]),
+            "edges": len(data["edges"]),
+            "roots": len(data.get("roots", [])),
+        })
+    with open(os.path.join(DAGS_DIR, "manifest.js"), "w") as f:
+        f.write("const dagManifest = ")
+        f.write(json.dumps(entries, indent=2))
+        f.write("\n")
+
 if __name__ == "__main__":
     sys.setrecursionlimit(10000)
 
-    p = 3
-    s = 3
-
-    p = 4
-    s = 4
-
-    # p = 5
-    # s = 6
-
-    # p = 6
-    # s = 8
-
-    # p = 7
-    # s = 10
+    p = int(sys.argv[1]) if len(sys.argv) > 1 else 4
+    s = int(sys.argv[2]) if len(sys.argv) > 2 else 4
 
     eq = []
 
@@ -605,6 +625,7 @@ if __name__ == "__main__":
     # print(dag.export())
     print(dag.count_operations())
     dag.build_layers()
+    dag.to_js(dag_file(p, s, "raw"))
     dag.apply_opt_passes()
     print(dag.count_operations())
     # for k, v in dag.hash_to_node.items():
@@ -629,4 +650,5 @@ if __name__ == "__main__":
     print()
     print(dag.export())
     # dag.viz()
-    dag.to_js()
+    dag.to_js(dag_file(p, s, "optimized"))
+    write_manifest()

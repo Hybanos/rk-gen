@@ -2,152 +2,56 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Quick Sigma.js Example</title>
+  <title>DAG visualization</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@1.6.31/dist/uPlot.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/uplot@1.6.31/dist/uPlot.iife.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/sigma.js/4.0.6/sigma.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/graphology/0.26.0/graphology.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/graphology-library/dist/graphology-library.min.js"></script>
+  <style>
+    body { margin: 0; display: flex; height: 100vh; background: lightgrey; font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    #panel { width: 260px; flex-shrink: 0; padding: 12px; background: #f4f4f4; border-right: 1px solid #ccc; box-sizing: border-box; overflow-y: auto; }
+    #panel h1 { font-size: 16px; margin: 0 0 10px; }
+    #dag-select { width: 100%; padding: 4px; margin-bottom: 8px; }
+    #dag-info { font-size: 12px; color: #555; }
+    #stats { font-size: 12px; margin-top: 12px; }
+    #stats table { border-collapse: collapse; width: 100%; }
+    #stats td, #stats th { padding: 1px 4px; }
+    #stats td:not(:first-child), #stats th:not(:first-child) { text-align: right; }
+    #ref-list { font-size: 12px; margin-top: 12px; }
+    #ref-list h2 { font-size: 13px; margin: 0 0 4px; }
+    #ref-scroll { max-height: 190px; overflow-y: auto; }
+    #ref-scroll .ref-item:hover, #ref-scroll .ref-item.active { background: #e2e2e2; }
+    #hist { font-size: 12px; margin-top: 12px; }
+    #hist h2 { font-size: 13px; margin: 0 0 4px; }
+    #ref-list .ref-item { display: flex; justify-content: space-between; gap: 8px; padding: 1px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #ref-list .ref-count { color: #777; flex-shrink: 0; }
+    #container { flex: 1; background: white; }
+    #overlay { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.78); color: #fff; padding: 8px 14px; border-radius: 6px; font-size: 14px; max-width: 80vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; display: none; z-index: 10; }
+    #roots-panel { width: 280px; flex-shrink: 0; padding: 12px; background: #f4f4f4; border-left: 1px solid #ccc; box-sizing: border-box; overflow-y: auto; font-size: 13px; }
+    #roots-panel h1 { font-size: 16px; margin: 0 0 10px; }
+    #roots-panel .root-header { font-weight: bold; margin: 8px 0 4px; }
+    .root-item { padding: 2px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .root-item:hover { background: #e2e2e2; }
+    .root-item.active { background: #cfd8e8; box-shadow: inset 3px 0 0 #4a6fa5; }
+  </style>
 </head>
-<body style="background: lightgrey">
-  <div id="container" style="width: 1500px; height: 1000px; background: white"></div>
-<script src="out.js"></script>
-  <script>
-    const {
-      extremityArrow,
-      extremityBar,
-      extremityCircle,
-      extremityDiamond,
-      extremitySquare,
-      layerFill,
-      layerPlain,
-      pathCurved,
-      pathLine,
-      pathCurvedS,
-    } = Sigma.rendering;
-
-    const graph = new graphology.DirectedGraph();
-
-    const clusters = new Map([
-      ["ADD", "#EE7777"],
-      ["MUL", "#77EE77"],
-      ["LEAF", "#7777EE"],
-    ]);
-
-    for (const node of dataset.nodes) {
-      graph.addNode(node[0], {
-        label: node[1],
-        size: 1,
-        x: Math.random() * 100,
-        y: Math.random() * 100,
-        color: clusters.get(node[2])
-      });
-    }
-
-    for (const [source, target] of dataset.edges) {
-      if (graph.hasNode(source) && graph.hasNode(target) && !graph.hasEdge(source, target)) {
-        graph.addEdge(source, target, {
-          size: 20,
-          color: "#EEEEEE"
-        });
-      }
-    }
-
-    const positions = graphologyLibrary.layoutForceAtlas2.inferSettings(graph);
-    graphologyLibrary.layoutForceAtlas2.assign(
-      graph,
-      {
-        iterations: 100,
-        settings: positions,
-      }
-    );
-
-    // Render
-    const renderer = new Sigma(graph, document.getElementById("container"), {
-      customNodeState: {
-        is_active: true,
-      },
-      customEdgeState: {
-        is_active: true,
-      },
-      customGraphState: {
-        is_active: true,
-      },
-      primitives: {
-        depthLayers: ["edges", "nodes", "topEdges", "topNodes", "activeNodes"],
-        edges: {
-          extremities: [extremityArrow()],
-        },
-      },
-      // settings: {
-      //   autoRescale: "once", 
-      //   enableNodeDrag: true,
-      // },
-      styles: {
-        nodes: [
-          {
-            labelSize: 14,
-            opacity: 0.3,
-            labelVisibility: "hidden",
-            color: {attribute: "color"},
-            label: {attribute: "label"},
-            // labelPosition: "over",
-          },
-          {
-            x: {attribute: "x"},
-            y: {attribute: "y"},
-          },
-          {
-            whenState: "isActive",
-            // then: { color: "#AAAAAA" }
-            then: { opacity: 1 }
-          },      
-          {
-            whenState: "isActive",
-            then: { labelVisibility: "visible" } 
-          },      
-        ],
-        edges: [
-          {
-            color: {attribute: "color"},
-            size: 2,
-            head: "arrow",
-          },
-          {
-            whenState: "isActive",
-            then: { color: "#AAAAAA" }
-          },      
-        ]
-      }
-    });
-
-    renderer.on("enterNode", ({ node }) => {
-      let visited = new Set();
-      let to_visit = new Array(node);
-
-      while (to_visit.length) {
-        n = to_visit.pop();
-        visited.add(n);
-        graph.outNeighbors(n).forEach(n => { 
-          if (!visited.has(n)) to_visit.push(n); 
-        });
-      };
-
-      visited.forEach(n => {
-        renderer.setNodeState(n, { isActive: true });
-        graph.forEachOutEdge(n, e => { renderer.setEdgeState(e, { isActive: true }); });
-      });
-      renderer.refresh({ skipIndexation: true });
-    });
-
-    renderer.on("leaveNode", ({ node }) => {
-      graph.nodes().forEach(n => { 
-        renderer.setNodeState(n, { isActive: false }); 
-      });
-      graph.edges().forEach(e => {
-        renderer.setEdgeState(e, { isActive: false });
-      });
-      renderer.refresh({ skipIndexation: true });
-    });
-  </script>
-
+<body>
+  <div id="panel">
+    <h1>DAGs</h1>
+    <select id="dag-select"></select>
+    <div id="dag-info"></div>
+    <div id="stats"></div>
+    <div id="ref-list"><h2>By reference count</h2><div id="ref-scroll"></div></div>
+    <div id="hist"><h2>Top 10 by reference count</h2><div id="hist-chart"></div></div>
+  </div>
+  <div id="container"></div>
+  <div id="roots-panel"></div>
+  <div id="overlay"></div>
+  <script src="dags/manifest.js"></script>
+  <script src="test.js"></script>
 </body>
 </html>
