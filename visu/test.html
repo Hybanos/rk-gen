@@ -7,49 +7,92 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@1.6.31/dist/uPlot.min.css" />
-  <script src="https://cdn.jsdelivr.net/npm/uplot@1.6.31/dist/uPlot.iife.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/sigma.js/4.0.6/sigma.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/graphology/0.26.0/graphology.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/graphology-library/dist/graphology-library.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/uplot@1.6.31/dist/uPlot.iife.min.js"></script>
   <style>
     body { margin: 0; display: flex; height: 100vh; background: lightgrey; font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-    #panel { width: 260px; flex-shrink: 0; padding: 12px; background: #f4f4f4; border-right: 1px solid #ccc; box-sizing: border-box; overflow-y: auto; }
-    #panel h1 { font-size: 16px; margin: 0 0 10px; }
-    #dag-select { width: 100%; padding: 4px; margin-bottom: 8px; }
-    #dag-info { font-size: 12px; color: #555; }
-    #stats { font-size: 12px; margin-top: 12px; }
-    #stats table { border-collapse: collapse; width: 100%; }
-    #stats td, #stats th { padding: 1px 4px; }
-    #stats td:not(:first-child), #stats th:not(:first-child) { text-align: right; }
-    #ref-list { font-size: 12px; margin-top: 12px; }
-    #ref-list h2 { font-size: 13px; margin: 0 0 4px; }
-    #ref-scroll { max-height: 190px; overflow-y: auto; }
-    #ref-scroll .ref-item:hover, #ref-scroll .ref-item.active { background: #e2e2e2; }
-    #hist { font-size: 12px; margin-top: 12px; }
-    #hist h2 { font-size: 13px; margin: 0 0 4px; }
-    #ref-list .ref-item { display: flex; justify-content: space-between; gap: 8px; padding: 1px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #ref-list .ref-count { color: #777; flex-shrink: 0; }
-    #container { flex: 1; background: white; }
-    #overlay { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.78); color: #fff; padding: 8px 14px; border-radius: 6px; font-size: 14px; max-width: 80vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; display: none; z-index: 10; }
+    .side-panel { width: 260px; flex-shrink: 0; padding: 12px; background: #f4f4f4; border-right: 1px solid #ccc; box-sizing: border-box; overflow-y: auto; }
+    #panel-b { border-right: none; border-left: 1px solid #ccc; }
+    .side-panel h1 { font-size: 16px; margin: 0 0 10px; }
+    #dag-select, #compare-select { width: 100%; padding: 4px; margin-bottom: 8px; }
+    .cmp-label { font-size: 12px; color: #555; }
+    #stats, #stats-b { font-size: 12px; margin-top: 12px; }
+    #stats table, #stats-b table { border-collapse: collapse; width: 100%; }
+    #stats td, #stats th, #stats-b td, #stats-b th { padding: 1px 4px; }
+    #stats td:not(:first-child), #stats th:not(:first-child), #stats-b td:not(:first-child), #stats-b th:not(:first-child) { text-align: right; }
+    #ref-list, #ref-list-b { font-size: 12px; margin-top: 12px; }
+    #ref-list h2, #ref-list-b h2 { font-size: 13px; margin: 0 0 4px; }
+    #ref-scroll, #ref-scroll-b { max-height: 190px; overflow-y: auto; }
+    #ref-scroll .ref-item, #ref-scroll-b .ref-item { display: flex; justify-content: space-between; gap: 8px; padding: 1px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #ref-scroll .ref-item:hover, #ref-scroll .ref-item.active, #ref-scroll-b .ref-item:hover, #ref-scroll-b .ref-item.active { background: #e2e2e2; }
+    #ref-list .ref-count, #ref-list-b .ref-count { color: #777; flex-shrink: 0; }
+    #ref-scroll .ref-item, #ref-scroll-b .ref-item { color: #333; }
+    body.dark #ref-scroll .ref-item, body.dark #ref-scroll-b .ref-item { color: #d8d8d8; }
+    body.dark #ref-list .ref-count, body.dark #ref-list-b .ref-count { color: #999; }
+    #hist, #hist-b { font-size: 12px; margin-top: 12px; }
+    #hist h2, #hist-b h2 { font-size: 13px; margin: 0 0 4px; }
+    #center { flex: 1; display: flex; background: white; min-width: 0; }
+    .view { flex: 1; min-width: 0; position: relative; }
+    .dag-tag { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.6); color: #fff; padding: 4px 10px; border-radius: 6px; font-size: 13px; pointer-events: none; z-index: 5; }
+    #view-b { border-left: 1px solid #ccc; }
     #roots-panel { width: 280px; flex-shrink: 0; padding: 12px; background: #f4f4f4; border-left: 1px solid #ccc; box-sizing: border-box; overflow-y: auto; font-size: 13px; }
-    #roots-panel h1 { font-size: 16px; margin: 0 0 10px; }
+    .mode-tabs { display: flex; gap: 4px; margin-bottom: 10px; }
+    .mode-tab { flex: 1; padding: 5px 0; font: inherit; font-size: 13px; border: 1px solid #ccc; background: #fff; border-radius: 4px; cursor: pointer; }
+    .mode-tab.active { background: #4a6fa5; color: #fff; border-color: #4a6fa5; }
+    #roots-panel select { width: 100%; padding: 4px; margin-bottom: 8px; box-sizing: border-box; }
     #roots-panel .root-header { font-weight: bold; margin: 8px 0 4px; }
     .root-item { padding: 2px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .root-item:hover { background: #e2e2e2; }
     .root-item.active { background: #cfd8e8; box-shadow: inset 3px 0 0 #4a6fa5; }
+    #overlay { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.78); color: #fff; padding: 8px 14px; border-radius: 6px; font-size: 14px; max-width: 80vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; display: none; z-index: 10; }
+    .dark-toggle { display: block; font-size: 13px; margin-top: 4px; cursor: pointer; }
+    body.dark { background: #161616; color: #e8e8e8; }
+    body.dark .side-panel, body.dark #roots-panel { background: #222; border-color: #444; color: #e8e8e8; }
+    body.dark #center { background: #101010; }
+    body.dark #view-b { border-left-color: #444; }
+    body.dark .mode-tab { background: #2c2c2c; color: #e8e8e8; border-color: #555; }
+    body.dark .mode-tab.active { background: #4a6fa5; color: #fff; border-color: #4a6fa5; }
+    body.dark select { background: #2c2c2c; color: #e8e8e8; border: 1px solid #555; }
+    body.dark .cmp-label, body.dark .ref-count { color: #aaa; }
+    body.dark .root-item:hover, body.dark #ref-scroll .ref-item:hover, body.dark #ref-scroll-b .ref-item:hover { background: #3a3a3a; }
+    body.dark .root-item.active { background: #2c3e5c; box-shadow: inset 3px 0 0 #6f9fd8; }
+    body.dark #ref-scroll .ref-item.active, body.dark #ref-scroll-b .ref-item.active { background: #3a3a3a; }
   </style>
 </head>
 <body>
-  <div id="panel">
-    <h1>DAGs</h1>
-    <select id="dag-select"></select>
-    <div id="dag-info"></div>
+  <div id="panel" class="side-panel">
+    <h1 id="panel-a-title"></h1>
     <div id="stats"></div>
     <div id="ref-list"><h2>By reference count</h2><div id="ref-scroll"></div></div>
-    <div id="hist"><h2>Top 10 by reference count</h2><div id="hist-chart"></div></div>
+    <div id="hist"><h2>Top 10 leaves by ref count</h2><div id="hist-chart"></div></div>
   </div>
-  <div id="container"></div>
-  <div id="roots-panel"></div>
+  <div id="center">
+    <div id="view-a" class="view"></div>
+    <div id="view-b" class="view" style="display: none"></div>
+  </div>
+  <div id="panel-b" class="side-panel" style="display: none">
+    <h1 id="panel-b-title"></h1>
+    <div id="stats-b"></div>
+    <div id="ref-list-b"><h2>By reference count</h2><div id="ref-scroll-b"></div></div>
+    <div id="hist-b"><h2>Top 10 leaves by ref count</h2><div id="hist-chart-b"></div></div>
+  </div>
+  <div id="roots-panel">
+    <div class="mode-tabs">
+      <button id="tab-settings" class="mode-tab active">Settings</button>
+      <button id="tab-equations" class="mode-tab">Equations</button>
+    </div>
+    <div id="mode-settings">
+      <select id="dag-select"></select>
+      <div class="cmp-label">compare to</div>
+      <select id="compare-select"></select>
+      <label class="dark-toggle"><input type="checkbox" id="dark-mode" checked /> Dark mode</label>
+    </div>
+    <div id="mode-equations" style="display: none">
+      <div id="roots-list"></div>
+    </div>
+  </div>
   <div id="overlay"></div>
   <script src="dags/manifest.js"></script>
   <script src="test.js"></script>
