@@ -46,7 +46,7 @@
     .root-item { padding: 2px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .root-item:hover { background: #e2e2e2; }
     .root-item.active { background: #cfd8e8; box-shadow: inset 3px 0 0 #4a6fa5; }
-    #overlay { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.78); color: #fff; padding: 8px 14px; border-radius: 6px; font-size: 14px; max-width: 80vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; display: none; z-index: 10; }
+    .eq-overlay { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.78); color: #fff; padding: 8px 14px; border-radius: 6px; font-size: 14px; max-width: 80%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; display: none; z-index: 5; }
     .dark-toggle { display: block; font-size: 13px; margin-top: 4px; cursor: pointer; }
     body.dark { background: #161616; color: #e8e8e8; }
     body.dark .side-panel, body.dark #roots-panel { background: #222; border-color: #444; color: #e8e8e8; }
@@ -87,13 +87,20 @@
       <select id="dag-select"></select>
       <div class="cmp-label">compare to</div>
       <select id="compare-select"></select>
+      <div class="cmp-label">node color</div>
+      <select id="color-mode">
+        <option value="cluster">by operation</option>
+        <option value="indegree">by reference count</option>
+        <option value="depth">by depth</option>
+      </select>
       <label class="dark-toggle"><input type="checkbox" id="dark-mode" checked /> Dark mode</label>
+      <label class="dark-toggle"><input type="checkbox" id="dim-nodes" checked /> Dim inactive nodes</label>
+      <label class="dark-toggle"><input type="checkbox" id="root-outline" checked /> Root outlines</label>
     </div>
     <div id="mode-equations" style="display: none">
       <div id="roots-list"></div>
     </div>
   </div>
-  <div id="overlay"></div>
   <script src="dags/manifest.js"></script>
   <script src="test.js"></script>
 </body>

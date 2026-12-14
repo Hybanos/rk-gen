@@ -24,6 +24,48 @@ const CLUSTERS = {
   ]),
 };
 
+let colorMode = "cluster";
+
+function colorizeView(view) {
+  const palette = isDark() ? CLUSTERS.dark : CLUSTERS.light;
+  const orange = colorMode === "depth";
+  const lo = orange
+    ? (isDark() ? [42, 30, 26] : [255, 243, 224])
+    : (isDark() ? [26, 30, 42] : [245, 247, 252]);
+  const hi = orange
+    ? (isDark() ? [255, 170, 90] : [194, 76, 8])
+    : (isDark() ? [200, 220, 255] : [16, 42, 100]);
+  const allNodes = new Set(view.graph.nodes());
+  let max = 0;
+  const memo = new Map();
+  if (colorMode === "indegree") {
+    for (const n of allNodes) max = Math.max(max, view.inDegree.get(n) || 0);
+  } else if (colorMode === "depth") {
+    for (const n of allNodes) max = Math.max(max, depthOf(view, n, allNodes, memo));
+  }
+  view.graph.forEachNode((n, attrs) => {
+    let t = null;
+    if (colorMode === "indegree") {
+      t = max > 0 ? Math.log1p(view.inDegree.get(n) || 0) / Math.log1p(max) : 0;
+    } else if (colorMode === "depth") {
+      t = max > 0 ? (memo.get(n) || 0) / max : 0;
+    } else {
+      view.graph.setNodeAttribute(n, "color", palette.get(attrs.kind));
+      return;
+    }
+    const c = lo.map((v, i) => Math.round(v + (hi[i] - v) * t));
+    view.graph.setNodeAttribute(n, "color", `rgb(${c[0]},${c[1]},${c[2]})`);
+  });
+}
+
+function applyColorMode() {
+  for (const view of [viewA, viewB]) {
+    if (!view || !view.graph) continue;
+    colorizeView(view);
+    view.renderer.refresh({ skipIndexation: true });
+  }
+}
+
 const SUBS = {
   "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄",
   "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉",
@@ -69,6 +111,9 @@ function makeView(containerId) {
     inDegree: new Map(),
     rootItems: new Map(),
     rootNames: new Map(),
+    rootNameToKeys: new Map(),
+    labelToKeys: new Map(),
+    overlayEl: null,
     graphStats: null,
     hlStats: null,
     refList: [],
@@ -96,6 +141,11 @@ function renderDag(view, dataset) {
   tag.textContent = view.entry ? labelFor(view.entry.id) : "";
   container.appendChild(tag);
 
+  const overlay = document.createElement("div");
+  overlay.className = "eq-overlay";
+  container.appendChild(overlay);
+  view.overlayEl = overlay;
+
   const rand = mulberry32(hashSeed(view.entry ? view.entry.id : "default"));
   const palette = isDark() ? CLUSTERS.dark : CLUSTERS.light;
   const edgeColor = isDark() ? "#3f3f3f" : "#EEEEEE";
@@ -112,7 +162,7 @@ function renderDag(view, dataset) {
       y: rand() * 100,
       color: palette.get(node[2]),
       kind: node[2],
-      isRoot: view.rootSet.has(key)
+      isRoot: showRootOutline && view.rootSet.has(key)
     });
   }
 
@@ -131,6 +181,24 @@ function renderDag(view, dataset) {
     view.inDegree.set(target, (view.inDegree.get(target) || 0) + 1);
   });
 
+  colorizeView(view);
+
+  view.labelToKeys = new Map();
+  view.graph.forEachNode((n, attrs) => {
+    if (!view.labelToKeys.has(attrs.label)) view.labelToKeys.set(attrs.label, []);
+    view.labelToKeys.get(attrs.label).push(n);
+  });
+
+  view.rootNames = new Map();
+  view.rootNameToKeys = new Map();
+  for (const [name, h] of dataset.roots || []) {
+    const k = String(h);
+    if (!view.rootNames.has(k)) view.rootNames.set(k, []);
+    view.rootNames.get(k).push(name);
+    if (!view.rootNameToKeys.has(name)) view.rootNameToKeys.set(name, []);
+    view.rootNameToKeys.get(name).push(k);
+  }
+
   const positions = graphologyLibrary.layoutForceAtlas2.inferSettings(view.graph);
   graphologyLibrary.layoutForceAtlas2.assign(view.graph, {
     iterations: 100,
@@ -141,6 +209,8 @@ function renderDag(view, dataset) {
   view.renderer = new Sigma(view.graph, container, {
     customNodeState: {
       is_active: true,
+      isDim: false,
+      isDimRoot: false,
     },
     customEdgeState: {
       is_active: true,
@@ -160,7 +230,7 @@ function renderDag(view, dataset) {
           labelSize: 14,
           labelFont: "Inter, system-ui, sans-serif",
           labelColor: isDark() ? "#e8e8e8" : "#222222",
-          opacity: 0.3,
+          opacity: 1,
           labelVisibility: "hidden",
           color: {attribute: "color"},
           label: {attribute: "label"},
@@ -170,9 +240,16 @@ function renderDag(view, dataset) {
           y: {attribute: "y"},
         },
         {
+          whenState: "isDim",
+          then: { opacity: 0.3 }
+        },
+        {
+          whenState: "isDimRoot",
+          then: { opacity: 0.5 }
+        },
+        {
           whenData: { isRoot: true },
           then: {
-            opacity: 0.5,
             backdropVisibility: "visible",
             backdropColor: "transparent",
             backdropBorderColor: "#888888",
@@ -214,6 +291,8 @@ function renderDag(view, dataset) {
 
   view.renderer.on("enterNode", ({ node }) => hoverNode(view, node));
   view.renderer.on("leaveNode", () => unhoverNode(view));
+
+  applyDim(view);
 }
 
 function highlightFrom(view, node) {
@@ -247,31 +326,74 @@ function clearHighlight(view) {
   view.renderer.refresh({ skipIndexation: true });
 }
 
-function hoverNode(view, node) {
+function otherView(view) {
+  const o = view === viewA ? viewB : viewA;
+  return o && o.renderer ? o : null;
+}
+
+function hoverNode(view, node, onlyName) {
   const visited = highlightFrom(view, node);
   const items = view.rootItems.get(String(node));
   if (items) items.forEach(i => i.classList.add("active"));
-  showOverlay(describeNode(view, node));
+  showOverlay(view, describeNode(view, node));
   view.hlStats = computeStats(view, visited);
   updateStats(view);
+
+  // in compare mode, highlight the corresponding nodes in the other graph:
+  // equation hovers match by that root's name, other root nodes by all their
+  // names, plain nodes by label
+  const other = otherView(view);
+  if (other) {
+    const names = onlyName ? [onlyName] : (view.rootNames.get(String(node)) || []);
+    let keys;
+    if (names.length > 0) {
+      keys = [];
+      for (const nm of names) {
+        for (const k of (other.rootNameToKeys.get(nm) || [])) keys.push(k);
+      }
+    } else {
+      const label = view.graph.getNodeAttributes(String(node)).label;
+      keys = other.labelToKeys.get(label) || [];
+    }
+    const visitedOther = new Set();
+    for (const k of keys) {
+      for (const n of highlightFrom(other, k)) visitedOther.add(n);
+    }
+    if (visitedOther.size > 0) {
+      other.hlStats = computeStats(other, visitedOther);
+      showOverlay(other, describeNode(other, keys[0]));
+    } else {
+      other.hlStats = null;
+      hideOverlay(other);
+    }
+    updateStats(other);
+  }
 }
 
 function unhoverNode(view) {
   clearHighlight(view);
   view.rootItems.forEach(list => list.forEach(item => item.classList.remove("active")));
-  hideOverlay();
+  const other = otherView(view);
+  if (other) {
+    clearHighlight(other);
+    other.rootItems.forEach(list => list.forEach(item => item.classList.remove("active")));
+    other.hlStats = null;
+    hideOverlay(other);
+    updateStats(other);
+  }
+  hideOverlay(view);
   view.hlStats = null;
   updateStats(view);
 }
 
-function showOverlay(text) {
-  const el = document.getElementById("overlay");
-  el.textContent = text;
-  el.style.display = "block";
+function showOverlay(view, text) {
+  if (!view.overlayEl) return;
+  view.overlayEl.textContent = text;
+  view.overlayEl.style.display = "block";
 }
 
-function hideOverlay() {
-  document.getElementById("overlay").style.display = "none";
+function hideOverlay(view) {
+  if (view.overlayEl) view.overlayEl.style.display = "none";
 }
 
 function describeNode(view, n) {
@@ -285,7 +407,6 @@ function buildRootsPanel(view, dataset) {
   const listEl = document.getElementById("roots-list");
   listEl.innerHTML = "";
   view.rootItems = new Map();
-  view.rootNames = new Map();
 
   let jacobianHeaderAdded = false;
   for (const [name, h] of dataset.roots || []) {
@@ -302,7 +423,7 @@ function buildRootsPanel(view, dataset) {
     item.title = pretty(name);
     const hk = String(h);
     item.addEventListener("mouseenter", () => {
-      hoverNode(view, hk);
+      hoverNode(view, hk, name);
       item.classList.add("active");
     });
     item.addEventListener("mouseleave", () => {
@@ -312,8 +433,6 @@ function buildRootsPanel(view, dataset) {
     listEl.appendChild(item);
     if (!view.rootItems.has(hk)) view.rootItems.set(hk, []);
     view.rootItems.get(hk).push(item);
-    if (!view.rootNames.has(hk)) view.rootNames.set(hk, []);
-    view.rootNames.get(hk).push(name);
   }
 }
 
@@ -408,7 +527,7 @@ function renderBarChart(view) {
   new uPlot({
     width: histEl.clientWidth || 230,
     height: 170,
-    padding: [6, 6, 10, 28],
+    padding: [6, 4, 10, 4],
     legend: { show: false },
     series: [
       {},
@@ -434,7 +553,13 @@ function renderBarChart(view) {
         gap: 4,
         values: (u, splits) => splits.map(v => cats[Math.round(v)] || "")
       },
-      { stroke: axisStroke, grid: { stroke: gridStroke, width: 1 }, size: 24 }
+      {
+        stroke: axisStroke,
+        grid: { show: false },
+        ticks: { show: false },
+        size: 22,
+        values: (u, splits) => splits.map(v => Math.round(v))
+      }
     ]
   }, [xData, yData], histEl);
 }
@@ -544,6 +669,61 @@ function isDark() {
   return document.body.classList.contains("dark");
 }
 
+let dimNodes = true;
+let showRootOutline = true;
+
+function applyRootOutline(view) {
+  if (!view.graph || !view.renderer) return;
+  view.graph.forEachNode(n => {
+    view.graph.setNodeAttribute(n, "isRoot", showRootOutline && view.rootSet.has(n));
+  });
+  view.renderer.refresh({ skipIndexation: true });
+}
+
+function setupRootOutline() {
+  const toggle = document.getElementById("root-outline");
+  try {
+    if (localStorage.getItem("rootOutline") === "0") showRootOutline = false;
+  } catch (e) {}
+  toggle.checked = showRootOutline;
+  toggle.addEventListener("change", () => {
+    showRootOutline = toggle.checked;
+    try {
+      localStorage.setItem("rootOutline", showRootOutline ? "1" : "0");
+    } catch (e) {}
+    applyRootOutline(viewA);
+    if (viewB) applyRootOutline(viewB);
+  });
+}
+
+function applyDim(view) {
+  if (!view.graph || !view.renderer) return;
+  view.graph.forEachNode(n => {
+    if (view.rootSet.has(n)) {
+      view.renderer.setNodeState(n, { isDim: false, isDimRoot: dimNodes });
+    } else {
+      view.renderer.setNodeState(n, { isDim: dimNodes, isDimRoot: false });
+    }
+  });
+  view.renderer.refresh({ skipIndexation: true });
+}
+
+function setupDimNodes() {
+  const toggle = document.getElementById("dim-nodes");
+  try {
+    if (localStorage.getItem("dimNodes") === "0") dimNodes = false;
+  } catch (e) {}
+  toggle.checked = dimNodes;
+  toggle.addEventListener("change", () => {
+    dimNodes = toggle.checked;
+    try {
+      localStorage.setItem("dimNodes", dimNodes ? "1" : "0");
+    } catch (e) {}
+    applyDim(viewA);
+    if (viewB) applyDim(viewB);
+  });
+}
+
 function setupDarkMode() {
   const toggle = document.getElementById("dark-mode");
   let dark = true; // dark is the default; only an explicit "off" disables it
@@ -562,8 +742,19 @@ function setupDarkMode() {
   });
 }
 
+function setupColorMode() {
+  const sel = document.getElementById("color-mode");
+  sel.addEventListener("change", () => {
+    colorMode = sel.value;
+    applyColorMode();
+  });
+}
+
 setupTabs();
 setupDarkMode();
+setupDimNodes();
+setupRootOutline();
+setupColorMode();
 buildSelects();
 if (dagManifest.length > 0) {
   currentEntry = dagManifest[0];
